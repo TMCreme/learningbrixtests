@@ -69,6 +69,10 @@ ADD_BRANCH_TRIGGER = re.compile(r"^\s*Add Branch\s*$", re.I)
 SAVE_BUTTON = re.compile(r"^\s*Sav(e|ing)", re.I)
 BRANCH_CREATED_TOAST = re.compile(r"successfully created a branch", re.I)
 
+DELETE_BUTTON = re.compile(r"^\s*Delete\s*$", re.I)
+CONFIRM_DELETE_BUTTON = re.compile(r"^\s*Yes,?\s*Delete\s*$", re.I)
+BRANCH_DELETED_TOAST = re.compile(r"branch successfully deleted", re.I)
+
 CREATE_ADMIN_TRIGGER = re.compile(r"^\s*Create Admin\s*$", re.I)
 CREATE_ADMIN_SUBMIT = re.compile(r"^\s*Creat(e Admin|ing)", re.I)
 ADMIN_CREATED_TOAST = re.compile(r"admin created successfully", re.I)
@@ -251,6 +255,25 @@ class BranchesPage(BasePage):
         expect(self.find_row(name)).to_be_visible(timeout=15_000)
 
         return _branch_id_from(response)
+
+    def delete_branch(self, name: str) -> None:
+        """Delete ``name`` through its row's Delete button and the confirm dialog.
+
+        Scoped to the row's own button first — "Delete" is not unique on the
+        page once more than one branch exists, and the confirm dialog repeats
+        the branch name in its body, which would otherwise ambiguously match a
+        page-wide ``get_by_role("button", name="Delete")`` too.
+        """
+        row = self.find_row(name)
+        expect(row).to_be_visible(timeout=15_000)
+        row.get_by_role("button", name=DELETE_BUTTON).click()
+
+        dialog = self.dialog()
+        expect(dialog).to_be_visible(timeout=10_000)
+        dialog.get_by_role("button", name=CONFIRM_DELETE_BUTTON).click()
+
+        self.expect_toast(BRANCH_DELETED_TOAST, timeout_ms=15_000)
+        expect(self.find_row(name)).to_have_count(0, timeout=15_000)
 
     def find_row(self, name: str) -> Locator:
         """Row in the Branches table. The table is 1200px wide — use a desktop viewport."""

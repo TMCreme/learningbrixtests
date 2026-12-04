@@ -25,10 +25,12 @@ CATALOG: tuple[ModuleDef, ...] = (
     ModuleDef("students",                   "people",            "students"),
     ModuleDef("staff",                      "people",            "staff"),
     ModuleDef("guardians",                  "people",            "guardians"),
+    ModuleDef("families",                   "people",            None),
 
     # account
     ModuleDef("fees",                       "account",           "fees"),
     ModuleDef("incomes_and_expenses",       "account",           "income_and_expenses"),
+    ModuleDef("school_payment_config",      "account",           None),
 
     # payroll
     ModuleDef("employee_benefit",           "payroll",           "employee_benefit"),
@@ -65,10 +67,13 @@ CATALOG: tuple[ModuleDef, ...] = (
     ModuleDef("access_roles",               "governance",        "access_roles"),
     ModuleDef("audit_trails",               "governance",        "audit_trails"),
     ModuleDef("academic_year_and_term",     "governance",        "academic_year_and_term"),
+    ModuleDef("reports",                    "governance",        None),
+    ModuleDef("school_notification_config", "governance",        None),
 
     # general
     ModuleDef("messaging",                  "general",           "messages"),
     ModuleDef("community",                  "general",           "community"),
+    ModuleDef("reminders",                  "general",           None),
 )
 
 
@@ -106,4 +111,6 @@ MANDATORY_MODULES: frozenset[str] = frozenset({
     "access_roles",
     "audit_trails",
     "academic_year_and_term",
+    "reports",
+    "school_notification_config",
 })

@@ -112,6 +112,7 @@ TAX_RELIEF_FIELD = re.compile(
     r"^\s*Tax Relief \(GHC\)\s*$|^\s*Enter tax relief amount\s*$", re.I
 )
 OVERTIME_LABEL = re.compile(r"^\s*Overtime Tax Eligible\s*$", re.I)
+TAX_EXEMPTIONS_LABEL = re.compile(r"^\s*Tax Exemptions\s*$", re.I)
 
 # The submit swaps its own label while the request is in flight, so each pattern
 # covers both faces of the same button.
@@ -219,8 +220,29 @@ class EmployeeBenefitsPage(BasePage):
         self.wait_for_rows(timeout_ms=timeout_ms)
 
     def row(self, text: str) -> Locator:
-        """The register row carrying ``text`` — an email makes it unambiguous."""
-        return self.page.get_by_role("row").filter(
+        """The register row carrying ``text`` — an email makes it unambiguous.
+
+        Scoped to ``table tr`` rather than ``role=row``: every cell in this
+        table renders as a bare ``generic`` in the accessibility tree
+        (checked directly — not a single ``role=row``/``role=cell`` exists
+        inside the ``<table>``), so a role-based query can never match
+        anything here, loading race or not. A parallel ``<ul>``/``<li>`` mobile
+        card list carries the same data and *does* expose ``listitem``, which
+        is the trap: it is present (and matchable) in the DOM at any
+        viewport, including this suite's desktop one, where it is actually
+        hidden — so a role-based locator looks like it is finding the row
+        right up until a visibility or click assertion on it fails.
+
+        No ``tbody`` either: the ``<tr>``s are direct children of ``<table>``
+        (``table tr`` finds all 11 — header included — on a 10-row register;
+        ``table tbody tr`` finds none), which happens when a table is built by
+        appending ``<tr>`` elements straight onto ``<table>`` rather than
+        through markup an HTML parser would see — the implicit ``<tbody>``
+        insertion is parser behaviour, not something the DOM gets for free.
+        The header row never carries an employee's name, so filtering by
+        ``text`` alone never confuses the two.
+        """
+        return self.page.locator("table tr").filter(
             has_text=as_pattern(re.escape(text))
         ).first
 
@@ -315,6 +337,26 @@ class EmployeeBenefitFormPage(BasePage):
 
     def set_tax_relief(self, amount: str) -> None:
         self.fill_labeled(TAX_RELIEF_FIELD, amount)
+
+    def set_tax_exemption(self, value: str) -> None:
+        """Add a free-text tag to the Tax Exemptions field.
+
+        An antd tags-mode Select: typing renders the typed text itself as the
+        only suggestion, which must be clicked (or committed with Enter) to
+        turn it into a tag — filling the input alone leaves it uncommitted and
+        it is dropped on submit. No validation against real Tax Configs
+        happens client-side, matching the form's own warning that a
+        non-matching name is silently ignored at payroll time rather than
+        rejected here.
+        """
+        group = self._group(TAX_EXEMPTIONS_LABEL)
+        combobox = group.get_by_role("combobox").first
+        combobox.click()
+        combobox.fill(value)
+        self.page.locator(".ant-select-dropdown:visible").last.locator(
+            ".ant-select-item-option"
+        ).filter(has_text=as_pattern(re.escape(value))).first.click()
+        self.page.keyboard.press("Escape")
 
     def set_overtime_tax_eligible(self, eligible: bool = True) -> None:
         checkbox = self.page.get_by_label(as_pattern(OVERTIME_LABEL)).first

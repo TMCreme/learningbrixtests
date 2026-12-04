@@ -11,6 +11,9 @@ CREATE_TRIGGER = re.compile(r"^\s*create new school\s*$", re.I)
 SUBMIT_BUTTON = re.compile(r"^\s*create(ing)? school", re.I)
 CREATED_TOAST = re.compile(r"school created successfully", re.I)
 
+VIEW_SCHOOL_TRIGGER = re.compile(r"^\s*View School\s*$", re.I)
+EXIT_SCHOOL_VIEW = re.compile(r"^\s*Exit School View\s*$", re.I)
+
 # The Create dialog offers GHC (not the ISO "GHS") — callers pass either.
 CURRENCY_ALIASES = {"GHS": "GHC", "GH₵": "GHC"}
 NOTIFICATION_LABELS = {"email": "Email", "sms": "SMS"}
@@ -104,6 +107,31 @@ class SchoolsPage(BasePage):
         raise NotImplementedError(
             f"The Manage Schools page exposes no delete control for {name!r}; "
             "delete via BackendAPI DELETE /school_profile/{id} instead."
+        )
+
+    # ──────────────────────── school view ──────────────────────
+
+    def view_school(self, name: str) -> None:
+        """Enter SuperAdmin's impersonation view of ``name``.
+
+        This is full impersonation, not a read-only detail screen: it lands on
+        the same ``/module/school_admin_dashboard`` Branches page a real
+        SchoolAdmin sees, with the same write actions on offer (Add Branch,
+        Create Admin, Delete). Callers are responsible for not leaving
+        anything behind — delete whatever this creates before calling
+        ``exit_school_view``.
+        """
+        row = self.find_row(name)
+        expect(row).to_be_visible(timeout=15_000)
+        row.get_by_role("button", name=VIEW_SCHOOL_TRIGGER).click()
+        expect(
+            self.page.get_by_text(re.compile(rf"You are viewing {re.escape(name)}", re.I))
+        ).to_be_visible(timeout=15_000)
+
+    def exit_school_view(self) -> None:
+        self.page.get_by_role("button", name=EXIT_SCHOOL_VIEW).click()
+        expect(self.page.get_by_role("heading", name=re.compile(r"manage schools", re.I))).to_be_visible(
+            timeout=15_000
         )
 
     # ───────────────────────── internals ──────────────────────

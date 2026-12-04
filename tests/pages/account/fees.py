@@ -246,12 +246,20 @@ class FeesPage(BasePage):
         self.wait_for_ledger(timeout_ms=timeout_ms)
 
     def expect_filters(self) -> None:
-        """The two controls a bursar narrows the ledger with."""
+        """The two controls a bursar narrows the ledger with.
+
+        The class filter is an antd ``Select``: the element actually carrying
+        ``role=combobox`` is an always-empty search ``<input>``, and the
+        visible "All Classes" text sits in a sibling — see
+        ``BasePage.select_option_in_combobox`` for the same shape elsewhere.
+        A bare role filter never matches it, so the ``.ant-select`` wrapper is
+        asserted on directly instead.
+        """
         expect(
             self.page.get_by_placeholder(as_pattern(STUDENT_SEARCH_PLACEHOLDER)).first
         ).to_be_visible()
         expect(
-            self.page.get_by_role("combobox").filter(
+            self.page.locator(".ant-select").filter(
                 has_text=as_pattern(CLASS_FILTER_PLACEHOLDER)
             ).first
         ).to_be_visible()

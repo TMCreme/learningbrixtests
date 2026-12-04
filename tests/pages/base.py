@@ -139,9 +139,37 @@ class BasePage:
 
     def select_option_in_combobox(self, trigger_text: str | re.Pattern,
                                   option_text: str | re.Pattern) -> None:
-        """Radix combobox pattern used everywhere in the app."""
-        self.page.get_by_role("combobox").filter(has_text=as_pattern(trigger_text)).first.click()
-        self.page.get_by_role("option", name=as_pattern(option_text)).first.click()
+        """Combobox pattern used across the app — Radix trigger, with an antd
+        fallback.
+
+        A Radix trigger carries its own visible text, so ``role=combobox``
+        filtered by that text finds it directly, and its dropdown items render
+        with a genuine, clickable ``role=option``.
+
+        antd's ``Select`` is structurally different in two ways. First, the
+        element that actually carries ``role=combobox`` is an always-empty
+        search ``<input>`` — the visible value sits in a sibling — so filtering
+        that role by text never matches, and the ``.ant-select`` wrapper (which
+        does contain the visible text) is clicked instead. Second, antd's
+        ``role=option`` rows are an offscreen accessibility duplicate with zero
+        width — Playwright resolves them but refuses to click a 0×H box — while
+        the actually-rendered, clickable row is an unrolled
+        ``.ant-select-item-option-content`` div, so that is what gets clicked.
+        """
+        trigger_pattern = as_pattern(trigger_text)
+        option_pattern = as_pattern(option_text)
+
+        combobox = self.page.get_by_role("combobox").filter(has_text=trigger_pattern)
+        if combobox.count():
+            combobox.first.click()
+            self.page.get_by_role("option", name=option_pattern).first.click()
+            return
+
+        self.page.locator(".ant-select").filter(has_text=trigger_pattern).first.click()
+        dropdown = self.page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)")
+        dropdown.locator(".ant-select-item-option-content").filter(
+            has_text=option_pattern
+        ).first.click()
 
 
 def _date_forms(value: str, display_format: str | None = None) -> tuple[str, str]:

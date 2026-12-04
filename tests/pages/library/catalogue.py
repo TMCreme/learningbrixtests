@@ -14,11 +14,11 @@ mounts ``CatalogueTableToolbar`` without ``onAddBookClick``/``onBulkUploadClick`
 and the toolbar only draws those buttons when it is handed the callbacks.
 
 What the table is
-    A plain ``<table>``: a header row of Thumbnail / Title / Author / ISBN /
-    Category / Copies Available plus one unlabelled actions column, then one row
-    per book from ``GET /books/`` (25 per page). With nothing to show, the body
-    collapses to a single ``EmptyState`` row reading "No books available in the
-    catalogue".
+    A plain ``<table>``: a header row of an unlabelled thumbnail column / Title /
+    Author / ISBN / Category / Copies Available plus one more unlabelled actions
+    column, then one row per book from ``GET /books/`` (25 per page). With
+    nothing to show, the body collapses to a single ``EmptyState`` row reading
+    "No books available in the catalogue".
 
     The header cells carry no ``scope``, so — exactly as on the student
     timetable — they resolve to plain ``cell`` rather than ``columnheader``, and
@@ -84,7 +84,7 @@ BULK_UPLOAD_BUTTON = re.compile(r"^\s*Bulk Upload\s*$", re.I)
 
 # ── the table ────────────────────────────────────────────────────────────────
 COLUMN_HEADERS = (
-    "Thumbnail", "Title", "Author", "ISBN", "Category", "Copies Available",
+    "", "Title", "Author", "ISBN", "Category", "Copies Available",
 )
 # …plus one deliberately empty header over the actions column.
 COLUMN_COUNT = len(COLUMN_HEADERS) + 1

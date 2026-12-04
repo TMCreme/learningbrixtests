@@ -5,14 +5,19 @@ search box, an action filter, a time filter, a paged table of audit rows and a
 right-hand drawer that opens one row in full.
 
 Things about this screen that shaped the selectors
-    * **The two filters are Radix Selects with no label of any kind.** Their
-      triggers carry only their own current value ("All actions", "All Data"),
-      which changes the moment anything is picked — so neither
+    * **The two filters are antd Selects with no label of any kind** (not Radix
+      — the role=combobox element is an always-empty search ``<input>``, same
+      shape as ``BasePage.select_option_in_combobox`` already works around).
+      Their triggers carry only their own current value ("All actions", "All
+      Data"), which changes the moment anything is picked — so neither
       ``BasePage.select_option_by_label`` (no ``<label>`` to anchor on) nor
       ``select_option_in_combobox`` (the trigger text is a moving target) can be
       used. They are addressed positionally *inside the filter bar*: the bar is
       reached from the search input's grandparent, so a combobox belonging to the
-      page chrome can never be picked up by accident.
+      page chrome can never be picked up by accident. The option itself is
+      clicked via antd's ``.ant-select-item-option-content``, not a bare
+      ``role=option`` — that role also exists here, but on an offscreen,
+      zero-width accessibility duplicate that Playwright refuses to click.
     * **The table is filtered client-side, over the current page only.**
       ``page.tsx`` fetches ten rows at a time and ``filterData`` narrows *those*
       — so the search box can only ever find something the fetch already
@@ -124,10 +129,13 @@ class AuditTrailsPage(BasePage):
     def _filter_bar(self) -> Locator:
         """The row holding the search box and the two Selects.
 
-        Reached from the search input rather than by class name: the input's
-        parent is the icon wrapper, whose parent is the bar.
+        Reached from the search input rather than by class name: the input
+        sits four ancestors below the bar (input → icon-wrapper div →
+        responsive-width div → flex-items div → the bar itself) — verified
+        directly against the rendered DOM rather than assumed, since the
+        comment this replaced claimed two levels and was wrong.
         """
-        return self.search_box().locator("xpath=../..")
+        return self.search_box().locator("xpath=../../../..")
 
     def filter_by_action(self, option: str | re.Pattern) -> None:
         """Pick from the first Select in the filter bar."""
@@ -139,9 +147,14 @@ class AuditTrailsPage(BasePage):
 
     def _select(self, index: int, option: str | re.Pattern) -> None:
         self._filter_bar().get_by_role("combobox").nth(index).click()
-        # Radix portals its listbox to <body>, so the option is looked for at
-        # page level rather than inside the bar.
-        self.page.get_by_role("option", name=_pattern(option)).first.click()
+        # antd portals its listbox to <body>, so the option is looked for at
+        # page level rather than inside the bar. Its role=option rows are the
+        # offscreen accessibility duplicate (see the module docstring) — the
+        # actually-clickable row is the unrolled .ant-select-item-option-content.
+        dropdown = self.page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)")
+        dropdown.locator(".ant-select-item-option-content").filter(
+            has_text=_pattern(option)
+        ).first.click()
 
     # ─────────────────────────── the table ───────────────────────────────────
 
