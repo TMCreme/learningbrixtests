@@ -130,7 +130,9 @@ class SchoolsPage(BasePage):
         ``exit_school_view``.
         """
         row = self.find_row(name)
-        expect(row).to_be_visible(timeout=15_000)
+        # The list waits on the Heroku backend, which answers even trivial
+        # calls in 2–7s; 15s was not always enough for the table to fill.
+        expect(row).to_be_visible(timeout=30_000)
         row.get_by_role("button", name=VIEW_SCHOOL_TRIGGER).click()
         expect(
             self.page.get_by_text(re.compile(rf"You are viewing {re.escape(name)}", re.I))
