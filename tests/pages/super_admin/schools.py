@@ -11,7 +11,9 @@ CREATE_TRIGGER = re.compile(r"^\s*create new school\s*$", re.I)
 SUBMIT_BUTTON = re.compile(r"^\s*create(ing)? school", re.I)
 CREATED_TOAST = re.compile(r"school created successfully", re.I)
 
-VIEW_SCHOOL_TRIGGER = re.compile(r"^\s*View School\s*$", re.I)
+STATUS_TRIGGER = re.compile(r"^\s*(All Status|Active|Deactivated)\s*$", re.I)
+
+VIEW_SCHOOL_TRIGGER =re.compile(r"^\s*View School\s*$", re.I)
 EXIT_SCHOOL_VIEW = re.compile(r"^\s*Exit School View\s*$", re.I)
 
 # The Create dialog offers GHC (not the ISO "GHS") — callers pass either.
@@ -89,6 +91,12 @@ class SchoolsPage(BasePage):
 
     def search(self, term: str) -> None:
         self.page.get_by_placeholder(re.compile(r"search school by name", re.I)).fill(term)
+
+    def filter_by_status(self, status: str) -> None:
+        """Pick "All Status", "Active" or "Deactivated" in the antd status filter."""
+        self.select_option_in_combobox(
+            STATUS_TRIGGER, re.compile(rf"^\s*{re.escape(status)}\s*$", re.I)
+        )
 
     def find_row(self, name: str) -> Locator:
         """Row in the All Schools table (desktop table; needs a ≥1024px viewport)."""

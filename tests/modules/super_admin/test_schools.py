@@ -45,6 +45,35 @@ def test_search_filters_to_matching_school(
     ).to_have_count(0, timeout=10_000)
 
 
+@pytest.mark.parametrize(("status", "is_active"), [("Active", True), ("Deactivated", False)])
+def test_status_filter_matches_backend_status(
+    schools_page: SchoolsPage,
+    backend_api: BackendAPI,
+    superadmin: Credentials,
+    status: str,
+    is_active: bool,
+) -> None:
+    """The status filter shows exactly the schools whose is_active matches.
+
+    Compared against the backend's own is_active flag rather than hardcoded
+    names. Note: the frontend currently hardcodes this filter ("Active" keeps
+    every school, "Deactivated" keeps none — schools/page.tsx), so this only
+    fails once a deactivated school exists on the backend.
+    """
+    schools = [s for s in backend_api.list_schools(token=superadmin.access_token) if s.get("name")]
+    if not schools:
+        pytest.skip("No schools on the backend to filter.")
+
+    schools_page.filter_by_status(status)
+    for school in schools:
+        name = school["name"].strip()
+        row = schools_page.page.get_by_role("row").filter(has_text=name)
+        if bool(school.get("is_active")) == is_active:
+            expect(row.first).to_be_visible(timeout=10_000)
+        else:
+            expect(row).to_have_count(0, timeout=10_000)
+
+
 def test_clearing_search_restores_full_list(
     schools_page: SchoolsPage, two_existing_schools: tuple[str, str]
 ) -> None:

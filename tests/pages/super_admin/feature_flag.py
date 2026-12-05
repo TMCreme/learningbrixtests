@@ -65,7 +65,7 @@ class FeatureFlagPage(BasePage):
         self.page.wait_for_url(re.compile(r"/module/feature_flag/?$"), timeout=15_000)
 
     def delete_pack(self, name: str) -> None:
-        self.switch_tab("Packs")
+        self.search_packs(name)
         row = self.pack_row(name)
         expect(row).to_be_visible(timeout=15_000)
         # The row's only button is the unlabeled "⋮" dropdown trigger.
@@ -74,8 +74,89 @@ class FeatureFlagPage(BasePage):
         self.page.get_by_role("button", name=re.compile(r"^\s*Delete Pack\s*$", re.I)).click()
         self.expect_toast(r"Feature pack deleted")
 
+    def edit_pack(self, name: str, *, new_name: str, new_description: str) -> None:
+        """Rename a pack and change its description via its Edit Pack page.
+
+        The edit page loads the pack asynchronously, so the name field is
+        waited on until it shows the *current* name; filling it any earlier
+        lets the late-arriving fetch overwrite what was typed.
+        """
+        self._open_row_menu(name)
+        self.page.get_by_role("menuitem", name=re.compile(r"^\s*Edit Pack\s*$", re.I)).click()
+        self.page.wait_for_url(re.compile(r"/module/feature_flag/edit/\d+"), timeout=15_000)
+        expect(self.page.get_by_role("heading", name=re.compile(r"^\s*Edit Feature Pack\s*$", re.I))
+               ).to_be_visible(timeout=15_000)
+
+        name_field = self.page.get_by_placeholder(re.compile(r"e\.g\. Standard Plan", re.I))
+        description_field = self.page.get_by_placeholder(
+            re.compile(r"Brief description of what this pack includes", re.I)
+        )
+        expect(name_field).to_have_value(name, timeout=15_000)
+        # The page's load effect can run twice (React StrictMode in dev), and a
+        # late second response resets the form to the stored values. The page
+        # also polls in the background, so "network idle" never arrives —
+        # instead, type, give a late reset time to land, and retype if it did.
+        for _ in range(3):
+            name_field.fill(new_name)
+            description_field.fill(new_description)
+            self.page.wait_for_timeout(1_500)
+            if (name_field.input_value() == new_name
+                    and description_field.input_value() == new_description):
+                break
+        expect(name_field).to_have_value(new_name)
+        expect(description_field).to_have_value(new_description)
+
+        self.click_button(re.compile(r"^\s*Save Changes\s*$", re.I))
+        self.expect_toast(r"Feature pack updated successfully", timeout_ms=15_000)
+        self.page.wait_for_url(re.compile(r"/module/feature_flag/?$"), timeout=15_000)
+
+    def set_pricing(self, name: str, *, price: str, interval: str) -> None:
+        """Set a pack's price and billing interval from its row's Set Pricing dialog.
+
+        Currency is left at its current value. The interval picker is an antd
+        Select whose popup renders inside the dialog, so the whole interaction
+        is scoped to the dialog rather than the page.
+        """
+        self._open_row_menu(name)
+        self.page.get_by_role("menuitem", name=re.compile(r"^\s*Set Pricing\s*$", re.I)).click()
+        dialog = self.dialog()
+        expect(dialog.get_by_text(re.compile(rf"Set Pricing\s*[—-]\s*{re.escape(name)}", re.I))
+               ).to_be_visible(timeout=10_000)
+
+        dialog.locator('input[type="number"]').fill(price)
+        interval_group = dialog.locator("label").filter(
+            has_text=re.compile(r"^\s*Billing Interval\s*$", re.I)
+        ).locator("xpath=..")
+        interval_group.locator(".ant-select").click()
+        dialog.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)").locator(
+            ".ant-select-item-option-content"
+        ).filter(has_text=re.compile(rf"^\s*{re.escape(interval)}\s*$", re.I)).first.click()
+
+        dialog.get_by_role("button", name=re.compile(r"Save Pricing", re.I)).click()
+        self.expect_toast(r"Pricing updated")
+        expect(dialog).to_be_hidden(timeout=10_000)
+
+    def search_packs(self, term: str) -> None:
+        """Narrow the Packs table so a row can be found even past page one."""
+        self.switch_tab("Packs")
+        self.page.get_by_placeholder(re.compile(r"Search packs", re.I)).fill(term)
+
+    def _open_row_menu(self, name: str) -> None:
+        self.search_packs(name)
+        row = self.pack_row(name)
+        expect(row).to_be_visible(timeout=15_000)
+        # The row's only button is the unlabeled "⋮" dropdown trigger.
+        row.get_by_role("button").last.click()
+
     def pack_row(self, name: str) -> Locator:
-        return self.page.get_by_role("row").filter(has_text=re.compile(re.escape(name), re.I)).first
+        # The search's empty-state row reads 'No packs matching "<term>"', so it
+        # contains the searched name too and has to be excluded explicitly.
+        return (
+            self.page.get_by_role("row")
+            .filter(has_text=re.compile(re.escape(name), re.I))
+            .filter(has_not_text=re.compile(r"No packs matching", re.I))
+            .first
+        )
 
     # ────────────────────── school assignment ────────────────────
 

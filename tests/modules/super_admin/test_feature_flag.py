@@ -11,6 +11,8 @@ implemented; nothing here had ever called it.
 """
 from __future__ import annotations
 
+import uuid
+
 import pytest
 from playwright.sync_api import expect
 
@@ -25,7 +27,9 @@ pytestmark = pytest.mark.super_admin
 
 @pytest.fixture
 def pack_name() -> str:
-    return f"{TEST_PREFIX} QA Probe Pack {run_tag()}"
+    # run_tag() is per-process, so a per-test suffix keeps packs from
+    # different tests in one run from colliding on the same name.
+    return f"{TEST_PREFIX} QA Probe Pack {run_tag()}-{uuid.uuid4().hex[:6]}"
 
 
 @pytest.fixture
@@ -43,10 +47,60 @@ def test_create_and_delete_feature_pack(flags_page: FeatureFlagPage, pack_name: 
         description="Created by the automated suite to probe pack CRUD.",
         modules=modules,
     )
+    flags_page.search_packs(pack_name)
     expect(flags_page.pack_row(pack_name)).to_be_visible(timeout=10_000)
 
     flags_page.delete_pack(pack_name)
     expect(flags_page.pack_row(pack_name)).to_have_count(0, timeout=10_000)
+
+
+@pytest.fixture
+def own_pack(flags_page: FeatureFlagPage, pack_name: str):
+    """A throwaway pack this test owns, deleted afterwards even if the test fails.
+
+    Yields a one-item list so a test that renames the pack can record the new
+    name for teardown to find.
+    """
+    flags_page.create_pack(
+        name=pack_name,
+        description="Created by the automated suite; safe to delete.",
+        modules=[CATALOG[0].key],
+    )
+    current = [pack_name]
+    yield current
+    flags_page.open()
+    flags_page.search_packs(current[0])
+    try:
+        expect(flags_page.pack_row(current[0])).to_be_visible(timeout=15_000)
+    except AssertionError:
+        return  # already gone
+    flags_page.delete_pack(current[0])
+
+
+def test_edit_pack_renames_and_updates_description(
+    flags_page: FeatureFlagPage, own_pack: list[str]
+) -> None:
+    """Edit Pack saves a new name and description, shown back on the Packs table."""
+    new_name = f"{own_pack[0]} Edited"
+    new_description = "Edited by the automated suite."
+
+    flags_page.edit_pack(own_pack[0], new_name=new_name, new_description=new_description)
+    own_pack[0] = new_name
+
+    flags_page.search_packs(new_name)
+    row = flags_page.pack_row(new_name)
+    expect(row).to_be_visible(timeout=10_000)
+    expect(row).to_contain_text(new_description)
+
+
+def test_set_pricing_shows_on_pack_row(flags_page: FeatureFlagPage, own_pack: list[str]) -> None:
+    """Set Pricing saves a price and interval, and the Packs table shows both."""
+    flags_page.set_pricing(own_pack[0], price="1250", interval="Annually")
+
+    flags_page.search_packs(own_pack[0])
+    row = flags_page.pack_row(own_pack[0])
+    expect(row).to_contain_text("1,250.00", timeout=10_000)
+    expect(row).to_contain_text("Annually")
 
 
 def test_feature_packs_tab_lists_existing_packs(flags_page: FeatureFlagPage) -> None:

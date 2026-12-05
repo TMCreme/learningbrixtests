@@ -28,7 +28,9 @@ PAGE_HEADING = re.compile(r"^\s*Manage Staff\s*$", re.I)
 TEACHING_TAB = re.compile(r"^\s*Teaching Staff\b", re.I)
 NON_TEACHING_TAB = re.compile(r"^\s*Non-teaching Staff\b", re.I)
 
-SEARCH_FIELD = re.compile(r"^\s*Search staff by name\s*$", re.I)
+# The placeholder names the tab it searches: "Search teaching staff by name" /
+# "Search non-teaching staff by name".
+SEARCH_FIELD = re.compile(r"^\s*Search (?:non-teaching |teaching )?staff by name\s*$", re.I)
 
 # ── the sidebar entry (components/common/SideNavigation/nav-config.tsx) ──────
 # "Staff" lives in the People Module section, which is ``branchOnly``: for a

@@ -47,6 +47,8 @@ from tests.pages.base import BasePage, as_pattern
 
 # ── the routes ───────────────────────────────────────────────────────────────
 LIST_URL = re.compile(r"/module/incidents_reporting(?:$|[?#])")
+CREATE_URL = re.compile(r"/module/incidents_reporting/create(?:$|[?#])")
+EDIT_URL = re.compile(r"/module/incidents_reporting/\d+/edit(?:$|[?#])")
 STUDENT_PICKER_URL = re.compile(r"/module/incidents_reporting/students(?:$|[?#])")
 STUDENT_HISTORY_URL = re.compile(r"/module/incidents_reporting/students/\d+")
 
