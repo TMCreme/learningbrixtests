@@ -95,14 +95,14 @@ DESCRIPTION_FIELD = re.compile(
 FIRST_NAME_FIELD = re.compile(r"^\s*First Name\s*\*?\s*$|^\s*Enter first name\s*$", re.I)
 LAST_NAME_FIELD = re.compile(r"^\s*Last Name\s*\*?\s*$|^\s*Enter last name\s*$", re.I)
 ADDRESS_FIELD = re.compile(
-    r"^\s*Residential Address\s*\*?\s*$|^\s*Enter residential address\s*$", re.I
+    r"^\s*Residential Address\s*(?:\*|\(optional\))?\s*$|^\s*Enter residential address\s*$", re.I
 )
-LOCATION_FIELD = re.compile(r"^\s*Location\s*\*?\s*$|^\s*Enter location\s*$", re.I)
+LOCATION_FIELD = re.compile(r"^\s*Location\s*(?:\*|\(optional\))?\s*$|^\s*Enter location\s*$", re.I)
 # "Enter phone number" is also the secondary (optional) number's placeholder;
 # fill_labeled takes the first match, which is the required primary phone.
 PHONE_FIELD = re.compile(r"^\s*Phone Number\s*\*?\s*$|^\s*Enter phone number\s*$", re.I)
 EMAIL_FIELD = re.compile(r"^\s*Email Address\s*\*?\s*$|^\s*Enter email address\s*$", re.I)
-OCCUPATION_FIELD = re.compile(r"^\s*Occupation\s*\*?\s*$|^\s*Enter occupation\s*$", re.I)
+OCCUPATION_FIELD = re.compile(r"^\s*Occupation\s*(?:\*|\(optional\))?\s*$|^\s*Enter occupation\s*$", re.I)
 RELATIONSHIP_FIELD = re.compile(
     r"^\s*Relationship With ward\(s\)\b|^\s*Enter your relationship\s*$", re.I
 )

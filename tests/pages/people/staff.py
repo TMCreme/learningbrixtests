@@ -75,9 +75,9 @@ LAST_NAME_FIELD = re.compile(r"^\s*Last Name\s*\*?\s*$|^\s*Enter last name\s*$",
 NATIONALITY_FIELD = re.compile(r"^\s*Nationality\s*\*?\s*$|^\s*Enter your nationality\s*$", re.I)
 DIALECT_FIELD = re.compile(r"^\s*Local Dialect\s*\*?\s*$|^\s*Enter your local dialect\s*$", re.I)
 ADDRESS_FIELD = re.compile(
-    r"^\s*Residential Address\s*\*?\s*$|^\s*Enter residential address\s*$", re.I
+    r"^\s*Residential Address\s*(?:\*|\(optional\))?\s*$|^\s*Enter residential address\s*$", re.I
 )
-LOCATION_FIELD = re.compile(r"^\s*Location\s*\*?\s*$|^\s*Enter location\s*$", re.I)
+LOCATION_FIELD = re.compile(r"^\s*Location\s*(?:\*|\(optional\))?\s*$|^\s*Enter location\s*$", re.I)
 # "Enter phone number" is also the secondary (optional) number's placeholder;
 # fill_labeled takes the first match, which is the required primary phone.
 PHONE_FIELD = re.compile(r"^\s*Phone Number\s*\*?\s*$|^\s*Enter phone number\s*$", re.I)
