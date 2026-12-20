@@ -72,8 +72,8 @@ SUBMIT_NON_TEACHING = re.compile(r"^\s*Add(ing)? Non-teaching Staff", re.I)
 # alternation. The label half is kept for the day the association is added.
 FIRST_NAME_FIELD = re.compile(r"^\s*First Name\s*\*?\s*$|^\s*Enter first name\s*$", re.I)
 LAST_NAME_FIELD = re.compile(r"^\s*Last Name\s*\*?\s*$|^\s*Enter last name\s*$", re.I)
-NATIONALITY_FIELD = re.compile(r"^\s*Nationality\s*\*?\s*$|^\s*Enter your nationality\s*$", re.I)
-DIALECT_FIELD = re.compile(r"^\s*Local Dialect\s*\*?\s*$|^\s*Enter your local dialect\s*$", re.I)
+NATIONALITY_FIELD = re.compile(r"^\s*Nationality\s*(?:\*|\(optional\))?\s*$|^\s*Enter your nationality\s*$", re.I)
+DIALECT_FIELD = re.compile(r"^\s*Local Dialect\s*(?:\*|\(optional\))?\s*$|^\s*Enter your local dialect\s*$", re.I)
 ADDRESS_FIELD = re.compile(
     r"^\s*Residential Address\s*(?:\*|\(optional\))?\s*$|^\s*Enter residential address\s*$", re.I
 )
@@ -82,10 +82,10 @@ LOCATION_FIELD = re.compile(r"^\s*Location\s*(?:\*|\(optional\))?\s*$|^\s*Enter 
 # fill_labeled takes the first match, which is the required primary phone.
 PHONE_FIELD = re.compile(r"^\s*Phone Number\s*\*?\s*$|^\s*Enter phone number\s*$", re.I)
 EMAIL_FIELD = re.compile(r"^\s*Email Address\s*\*?\s*$|^\s*Enter email address\s*$", re.I)
-RELIGION_FIELD = re.compile(r"^\s*Religion\s*\*?\s*$|^\s*Enter your religion\s*$", re.I)
+RELIGION_FIELD = re.compile(r"^\s*Religion\s*(?:\*|\(optional\))?\s*$|^\s*Enter your religion\s*$", re.I)
 JOB_TITLE_FIELD = re.compile(r"^\s*Job Title\s*\*?\s*$|^\s*Enter title\s*$", re.I)
 FIELD_OF_STUDY_FIELD = re.compile(
-    r"^\s*Field of Study\s*\*?\s*$|^\s*Enter field of study\s*$", re.I
+    r"^\s*Field of Study\s*(?:\*|\(optional\))?\s*$|^\s*Enter field of study\s*$", re.I
 )
 
 # Only one antd DatePicker is mounted per step, so the shared placeholder is safe.
@@ -99,7 +99,7 @@ EMPLOYMENT_TYPE_TRIGGER = re.compile(r"^\s*Select employment type\s*$", re.I)
 DEGREE_TRIGGER = re.compile(r"^\s*Select degree\s*$", re.I)
 # The role Select initialises to role_id 0, which matches no option, so Radix
 # renders an EMPTY trigger instead of this placeholder — match its label.
-ROLE_LABEL = re.compile(r"^\s*Non teaching Staff Role\s*$", re.I)
+ROLE_LABEL = re.compile(r"^\s*Non teaching Staff Role\s*(?:\*|\(optional\))?\s*$", re.I)
 
 # Anchored: "staff added successfully" alone also matches the non-teaching toast.
 TEACHING_CREATED_TOAST = re.compile(r"^\s*Staff added successfully", re.I)
@@ -122,13 +122,13 @@ EDIT_URL = re.compile(r"/module/staff/edit-staff/\d+")
 SUBMIT_UPDATE = re.compile(r"^\s*Updat(e|ing) Staff", re.I)
 UPDATED_TOAST = re.compile(r"Staff updated successfully", re.I)
 DESCRIPTION_FIELD = re.compile(
-    r"^\s*Description\s*$|^\s*Add additional remarks\s*$", re.I
+    r"^\s*Description\s*(?:\*|\(optional\))?\s*$|^\s*Add additional remarks\s*$", re.I
 )
 # The Radix Select trigger shows the *selected* label once the edit wizard has
 # prefilled it ("Full-time"), never its placeholder, so the create flow's
 # placeholder-anchored matcher finds nothing here — anchor on the <label>.
 EMPLOYMENT_TYPE_LABEL = re.compile(r"^\s*Employment Type\s*\*?\s*$", re.I)
-DEGREE_LABEL = re.compile(r"^\s*Highest Degree Earned\s*$", re.I)
+DEGREE_LABEL = re.compile(r"^\s*Highest Degree Earned\s*(?:\*|\(optional\))?\s*$", re.I)
 
 _APOSTROPHES = "['’]"
 

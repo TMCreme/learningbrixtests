@@ -80,13 +80,13 @@ UPDATE_BUTTON = re.compile(r"^\s*Updat(e|ing) Guardian", re.I)
 UPDATED_TOAST = re.compile(r"guardian updated successfully", re.I)
 
 EMPLOYER_FIELD = re.compile(
-    r"^\s*Employer\s*$|^\s*Enter name of employer\s*$", re.I
+    r"^\s*Employer\s*(?:\*|\(optional\))?\s*$|^\s*Enter name of employer\s*$", re.I
 )
 WORK_ADDRESS_FIELD = re.compile(
-    r"^\s*Work Address\s*$|^\s*Enter work address\s*$", re.I
+    r"^\s*Work Address\s*(?:\*|\(optional\))?\s*$|^\s*Enter work address\s*$", re.I
 )
 DESCRIPTION_FIELD = re.compile(
-    r"^\s*Description\s*$|^\s*Add additional remarks\s*$", re.I
+    r"^\s*Description\s*(?:\*|\(optional\))?\s*$|^\s*Add additional remarks\s*$", re.I
 )
 
 # The wizard steps use bare <label> elements with no `for`, so get_by_label never

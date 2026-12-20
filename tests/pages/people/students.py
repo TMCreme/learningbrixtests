@@ -84,7 +84,7 @@ LAST_NAME_FIELD = re.compile(r"^\s*Last Name\s*\*?\s*$|^\s*Enter last name\s*$",
 EMAIL_FIELD = re.compile(r"^\s*Email\s*\*?\s*$|^\s*Enter email\s*$", re.I)
 ADDRESS_FIELD = re.compile(r"^\s*Residential Address\b|^\s*Enter residential address\s*$", re.I)
 LOCATION_FIELD = re.compile(r"^\s*Location\b|^\s*Enter location\s*$", re.I)
-PREVIOUS_SCHOOL_FIELD = re.compile(r"^\s*Previous School\s*$|^\s*Enter previous school\s*$", re.I)
+PREVIOUS_SCHOOL_FIELD = re.compile(r"^\s*Previous School\s*(?:\*|\(optional\))?\s*$|^\s*Enter previous school\s*$", re.I)
 
 # Built through as_pattern: the literal "dd/mm/yyyy" placeholder would
 # otherwise close Playwright's /<source>/<flags> selector literal at its
@@ -96,9 +96,9 @@ CONTACT_STEP_MARKER = re.compile(r"^\s*Enter residential address\s*$", re.I)
 GENDER_PLACEHOLDER = re.compile(r"^\s*Select gender\s*$", re.I)
 CLASS_PLACEHOLDER = re.compile(r"^\s*Select class\s*$", re.I)
 BLOOD_TYPE_PLACEHOLDER = re.compile(r"^\s*Select blood type\s*$", re.I)
-BLOOD_TYPE_LABEL = re.compile(r"^\s*Student Blood Type\s*$", re.I)
+BLOOD_TYPE_LABEL = re.compile(r"^\s*Student Blood Type\s*(?:\*|\(optional\))?\s*$", re.I)
 DESCRIPTION_FIELD = re.compile(
-    r"^\s*Description\s*$|^\s*Add additional remarks\s*$", re.I
+    r"^\s*Description\s*(?:\*|\(optional\))?\s*$|^\s*Add additional remarks\s*$", re.I
 )
 # The Admission Information step's own textarea placeholder — the one marker of
 # that step that is there whether or not its selects already carry a value.
