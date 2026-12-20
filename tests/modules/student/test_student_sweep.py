@@ -19,18 +19,23 @@ pytestmark = pytest.mark.student
 
 # Frontend issues already reported. Opened and printed, but they do not fail
 # the sweep. Remove an entry once its fix ships.
-KNOWN_ISSUES: dict[str, str] = {
-    "lessons": "filters ask for the staff list (/teacher/) and /subjects/ as a Student, "
-               "get 403, and Promise.all drops every filter list, classes included "
-               "(lessons/page.tsx loadFilters)",
-}
+KNOWN_ISSUES: dict[str, str] = {}
 
 FORWARDS = {"messages": "messages/inbox"}
 
 # Responses a page is built to receive. My Family answers 404 when the student
 # is not linked to a family, and families/me/page.tsx shows its "no family"
 # state for exactly that status.
-EXPECTED_HTTP = {"families/me": ["404 GET /api/v1/families/me"]}
+#
+# Lessons still asks for /subjects/, which the backend refuses a Student (403).
+# Since the Dec 20 fix the page shrugs it off (Promise.allSettled) and keeps its
+# class filter; whether Students should list subjects at all is an open backend
+# question. The staff list (/teacher/) is no longer requested, so a 403 on it
+# would fail the sweep.
+EXPECTED_HTTP = {
+    "families/me": ["404 GET /api/v1/families/me"],
+    "lessons": ["403 GET /api/v1/subjects/"],
+}
 
 # Pages for staff only. The first three are hidden from Students by name in
 # nav-config.tsx (excludeRoles); the rest are admin consoles a Student role

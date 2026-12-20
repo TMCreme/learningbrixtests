@@ -13,14 +13,20 @@ from __future__ import annotations
 import pytest
 from playwright.sync_api import Page
 
-from tests.flows.page_sweep import PageSweep
+from tests.flows.page_sweep import PageSweep, sidebar_routes
 
 pytestmark = [pytest.mark.super_admin, pytest.mark.school_admin]
 
 # Every sidebar entry a SchoolAdmin sees once a branch is selected
 # (smsfrontend: components/common/SideNavigation/nav-config.tsx). Entries gated
-# to other roles (My Family, Fees & Billing, Change Request) are left out.
+# to other roles (My Family, Fees & Billing, Change Request, Student Timetable,
+# Student Scores) are left out.
 SCHOOL_ADMIN_ROUTES: dict[str, str] = {
+    # Opened first on purpose: viewing the Branches page used to clear the
+    # selected branch, so every branch page after it failed with 400 "Branch ID
+    # is required". It now keeps the branch (fixed Dec 20, 2026); if that ever
+    # regresses, most of this sweep fails.
+    "School Admin Dashboard": "school_admin_dashboard",
     # General
     "Community": "community",
     "Groups": "groups",
@@ -39,8 +45,6 @@ SCHOOL_ADMIN_ROUTES: dict[str, str] = {
     "Lessons": "lessons",
     "Classes & Timetables": "classes_and_timetables",
     "Activity Centre": "activity_centre",
-    "Student Timetable": "student_timetables",
-    "Student Scores": "student_assessment_score",
     "Assessment Category": "assessment_category",
     "Assessment & Scores": "assessment_score",
     "Attendance": "attendance",
@@ -73,10 +77,6 @@ SCHOOL_ADMIN_ROUTES: dict[str, str] = {
     "Returns & Renewals": "requests_and_renewals",
     # Change requests
     "Pending Requests": "pending_requests",
-    # School-level pages, opened last: School Admin Dashboard (the Branches
-    # page) clears the selected branch, and every branch-level page opened
-    # after it fails with 400 "Branch ID is required".
-    "School Admin Dashboard": "school_admin_dashboard",
     # Governance
     "Reminders": "reminders",
     "Configuration": "config",
@@ -89,14 +89,7 @@ SCHOOL_ADMIN_ROUTES: dict[str, str] = {
 # Frontend issues already reported (see the QA incident report). These pages are
 # still opened and their problems printed, but they do not fail the sweep, so a
 # *new* broken page stands out. Remove an entry once its fix ships.
-KNOWN_ISSUES = {
-    "student_assessment_score": "student-only page in the SchoolAdmin sidebar: calls "
-                                "/assessments/*/me, which answer 403 for a SchoolAdmin",
-    "student_timetables": "student-only page in the SchoolAdmin sidebar: needs a student "
-                          "profile, so a SchoolAdmin gets 'No student profile found'",
-    "assessment_category": "intermittent: can fetch before the saved branch is restored, "
-                           "gets 400 'Branch ID is required' and never retries",
-}
+KNOWN_ISSUES: dict[str, str] = {}
 
 # Routes that forward to a sub-page of their own on load.
 FORWARDS = {"messages": "messages/inbox"}
@@ -106,3 +99,16 @@ def test_every_school_admin_page_loads(lincoln_main_branch: Page, frontend_base_
     PageSweep(lincoln_main_branch, frontend_base_url, forwards=FORWARDS).run(
         SCHOOL_ADMIN_ROUTES, known_issues=KNOWN_ISSUES, who="SchoolAdmin"
     )
+
+
+# Student-only pages, gated to students (and guardians) in nav-config.tsx since
+# Dec 20, 2026. A SchoolAdmin has no student profile, so both always failed.
+STUDENT_ONLY = {"student_timetables": "Student Timetable", "student_assessment_score": "Student Scores"}
+
+
+def test_school_admin_sidebar_hides_student_only_pages(
+    lincoln_main_branch: Page, frontend_base_url: str
+) -> None:
+    shown = set(sidebar_routes(lincoln_main_branch, frontend_base_url).values())
+    leaked = [f"{name} (/module/{route})" for route, name in STUDENT_ONLY.items() if route in shown]
+    assert not leaked, "The SchoolAdmin sidebar offers student-only pages:\n  " + "\n  ".join(leaked)

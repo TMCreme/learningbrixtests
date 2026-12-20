@@ -33,6 +33,12 @@ HEADING = "main h1, main h2, main h3, h1, h2"
 SETTLE_MS = 3_000
 RECHECK_SETTLE_MS = 8_000
 
+# Errors only `next dev` throws, never a production build. React 19.2's dev
+# Performance tracks call performance.measure() per component, and a component
+# that redirect()s during render (messages/page.tsx) can end up with a negative
+# start time.
+DEV_ONLY_JS_ERRORS = re.compile(r"Failed to execute 'measure' on 'Performance'.*negative time stamp")
+
 
 # Collapsed sidebar groups (NavDropdown) render their links only once opened;
 # the chevron turns (rotate-180) when a group is open.
@@ -62,7 +68,9 @@ class PageSweep:
         page.on("requestfailed", self._on_request_failed)
 
     def _on_page_error(self, error) -> None:
-        self._js.append(str(error).splitlines()[0][:160])
+        message = str(error).splitlines()[0]
+        if not DEV_ONLY_JS_ERRORS.search(message):
+            self._js.append(message[:160])
 
     def _on_response(self, response: Response) -> None:
         if "/api/" in response.url and response.status >= 400:
