@@ -6,25 +6,14 @@ School's Main branch, which lands in the same SchoolAdmin console a real
 SchoolAdmin gets — so this runs without a SchoolAdmin login and without the
 blocked school-provisioning path.
 
-One login, one pass over every route, and every problem collected and reported
-together at the end, rather than one test (and one login) per page.
-
-A page counts as broken when any of these happen while it loads:
-  * it redirects away (to /unauthorized, the login page, or another route)
-  * it renders the app's PageError panel ("Failed to load …")
-  * the browser throws an uncaught JavaScript error
-  * the backend answers a request with a 4xx or 5xx, or never answers it
-
-Strictly read-only: pages are only opened, never edited.
+What counts as a broken page: tests/flows/page_sweep.py. Strictly read-only.
 """
 from __future__ import annotations
 
-import re
-
 import pytest
-from playwright.sync_api import Page, Response
+from playwright.sync_api import Page
 
-from tests.pages.base import goto_module
+from tests.flows.page_sweep import PageSweep
 
 pytestmark = [pytest.mark.super_admin, pytest.mark.school_admin]
 
@@ -112,84 +101,8 @@ KNOWN_ISSUES = {
 # Routes that forward to a sub-page of their own on load.
 FORWARDS = {"messages": "messages/inbox"}
 
-# PageError (components/common/PageError.tsx) is the only element in the app
-# drawn on this tinted destructive circle.
-PAGE_ERROR = '[class*="bg-destructive/10"]'
-HEADING = "main h1, main h2, main h3, h1, h2"
-# Time for a page's own data requests to land after its heading renders, so a
-# late PageError or failed request is still caught on this page. A page that
-# fails the first pass is reopened once with the longer wait: against the slow
-# Heroku backend, 16 of 50 pages showed "Failed to load" in one fast pass, yet
-# every one loaded cleanly when reopened alone.
-SETTLE_MS = 3_000
-RECHECK_SETTLE_MS = 8_000
-
 
 def test_every_school_admin_page_loads(lincoln_main_branch: Page, frontend_base_url: str) -> None:
-    page = lincoln_main_branch
-    current: dict[str, list[str]] = {"js": [], "http": []}
-
-    def on_page_error(error) -> None:
-        current["js"].append(str(error).splitlines()[0][:160])
-
-    def on_response(response: Response) -> None:
-        if "/api/" in response.url and response.status >= 400:
-            path = re.sub(r"^https?://[^/]+", "", response.url).split("?")[0]
-            current["http"].append(f"{response.status} {response.request.method} {path}")
-
-    def on_request_failed(request) -> None:
-        # ERR_ABORTED is the browser cancelling in-flight requests (including
-        # the always-open notifications stream) when the sweep navigates on.
-        if "/api/" in request.url and "ERR_ABORTED" not in str(request.failure):
-            path = re.sub(r"^https?://[^/]+", "", request.url).split("?")[0]
-            current["http"].append(f"no response ({request.failure}) {request.method} {path}")
-
-    page.on("pageerror", on_page_error)
-    page.on("response", on_response)
-    page.on("requestfailed", on_request_failed)
-
-    def check(route: str, settle_ms: int) -> list[str]:
-        current["js"].clear()
-        current["http"].clear()
-        found: list[str] = []
-        try:
-            goto_module(page, frontend_base_url, route)
-            page.locator(HEADING).first.wait_for(state="visible", timeout=20_000)
-            page.wait_for_timeout(settle_ms)
-        except Exception as exc:  # noqa: BLE001 — record and keep sweeping
-            found.append(f"did not render a heading ({type(exc).__name__})")
-
-        path = re.sub(r"^https?://[^/]+", "", page.url).split("?")[0].rstrip("/")
-        if path not in (f"/module/{route}", f"/module/{FORWARDS.get(route, route)}"):
-            found.append(f"ended up at {path}")
-        panels = page.locator(PAGE_ERROR)
-        if panels.count():
-            title = panels.first.locator("xpath=../..").locator("h3").first
-            found.append(f"error panel: {title.inner_text().strip() if title.count() else '?'}")
-        found += [f"JS error: {e}" for e in current["js"]]
-        found += [f"backend {r}" for r in dict.fromkeys(current["http"])]
-        return found
-
-    first_pass = {label: route for label, route in SCHOOL_ADMIN_ROUTES.items() if check(route, SETTLE_MS)}
-
-    problems: list[str] = []
-    known: list[str] = []
-    for label, route in first_pass.items():
-        found = check(route, RECHECK_SETTLE_MS)
-        if not found:
-            continue
-        line = f"{label} (/module/{route}): " + "; ".join(found)
-        if route in KNOWN_ISSUES:
-            known.append(f"{line}\n      known issue: {KNOWN_ISSUES[route]}")
-        else:
-            problems.append(line)
-
-    print(f"\nSchoolAdmin sweep: {len(SCHOOL_ADMIN_ROUTES)} pages, "
-          f"{len(first_pass)} reopened after a first-pass failure, "
-          f"{len(known)} known issues, {len(problems)} new problems")
-    for line in known:
-        print(f"  {line}")
-    assert not problems, (
-        f"{len(problems)} of {len(SCHOOL_ADMIN_ROUTES)} SchoolAdmin pages had problems "
-        f"(each failed twice):\n  " + "\n  ".join(problems)
+    PageSweep(lincoln_main_branch, frontend_base_url, forwards=FORWARDS).run(
+        SCHOOL_ADMIN_ROUTES, known_issues=KNOWN_ISSUES, who="SchoolAdmin"
     )

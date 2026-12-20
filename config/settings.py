@@ -35,6 +35,12 @@ class Settings(BaseSettings):
     superadmin_first_name: str = Field(default="Playwright")
     superadmin_other_names: str = Field(default="Super")
 
+    # Existing Student account on the backend, used by tests/modules/student.
+    # The suite cannot create users while backend email sending fails, so this
+    # is an account made by hand. Empty → the Student tests are skipped.
+    student_email: str = Field(default="")
+    student_password: str = Field(default="")
+
     # Docker container running the backend. The backend refuses SuperAdmin
     # self-registration, so the seed runs the app's own code inside this
     # container. Empty → seeding is skipped.
