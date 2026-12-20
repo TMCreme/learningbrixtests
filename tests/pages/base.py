@@ -50,7 +50,9 @@ class BasePage:
         return self.page.get_by_text(as_pattern(pattern))
 
     def expect_toast(self, pattern: str | re.Pattern, timeout_ms: int = 8_000) -> None:
-        expect(self.toast(pattern)).to_be_visible(timeout=timeout_ms)
+        # .last: two quick actions of the same kind (deleting two topics) leave
+        # both toasts on screen for a few seconds; the newest is the one to check.
+        expect(self.toast(pattern).last).to_be_visible(timeout=timeout_ms)
 
     def dialog(self):
         return self.page.get_by_role("dialog")
