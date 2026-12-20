@@ -42,7 +42,7 @@ def delete_leftovers(
     """Delete every record at ``list_path`` whose name starts with QA_PREFIX.
 
     ``delete_path`` is formatted with the record's ``id``, e.g.
-    ``"/lessons/{id}/"``. Returns the names deleted. Never raises: cleanup must
+    ``"/lessons/{id}"``. Returns the names deleted. Never raises: cleanup must
     not hide the test's own result.
     """
     deleted: list[str] = []

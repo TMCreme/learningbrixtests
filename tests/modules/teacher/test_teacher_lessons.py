@@ -30,7 +30,7 @@ def lesson_cleanup(backend_api: BackendAPI, teacher: Credentials) -> Iterator[No
     def sweep() -> None:
         token = backend_api.login(teacher.email, teacher.password)["access_token"]
         delete_leftovers(backend_api, token, list_path="/lessons/",
-                         delete_path="/lessons/{id}/", name_keys=("title",))
+                         delete_path="/lessons/{id}", name_keys=("title",))
     sweep()
     yield
     sweep()
