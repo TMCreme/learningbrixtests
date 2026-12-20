@@ -10,13 +10,10 @@ What counts as a broken page: tests/flows/page_sweep.py. Strictly read-only.
 """
 from __future__ import annotations
 
-import re
-
 import pytest
 from playwright.sync_api import Page
 
-from tests.flows.page_sweep import PageSweep
-from tests.pages.base import goto_module
+from tests.flows.page_sweep import PageSweep, sidebar_routes
 
 pytestmark = pytest.mark.student
 
@@ -35,11 +32,6 @@ FORWARDS = {"messages": "messages/inbox"}
 # state for exactly that status.
 EXPECTED_HTTP = {"families/me": ["404 GET /api/v1/families/me"]}
 
-# Collapsed sidebar groups (NavDropdown) render their links only once opened;
-# the chevron turns (rotate-180) when a group is open.
-COLLAPSED_GROUP = "nav button:has(svg.lucide-chevron-down:not(.rotate-180))"
-SIDEBAR_LINK = 'nav a[href^="/module/"]'
-
 # Pages for staff only. The first three are hidden from Students by name in
 # nav-config.tsx (excludeRoles); the rest are admin consoles a Student role
 # should hold no permission for. Any of them in a Student's sidebar is a leak.
@@ -57,23 +49,6 @@ STAFF_ONLY = {
     "config": "Configuration",
     "school_admin_dashboard": "School Admin Dashboard",
 }
-
-
-def sidebar_routes(page: Page, frontend_base_url: str) -> dict[str, str]:
-    """label → route for every link in the signed-in user's sidebar."""
-    goto_module(page, frontend_base_url, "home")
-    page.locator(SIDEBAR_LINK).first.wait_for(state="visible", timeout=30_000)
-    for _ in range(30):  # one group per pass; each click re-renders the nav
-        collapsed = page.locator(COLLAPSED_GROUP)
-        if not collapsed.count():
-            break
-        collapsed.first.click()
-    routes: dict[str, str] = {}
-    for link in page.locator(SIDEBAR_LINK).all():
-        route = link.get_attribute("href").split("?")[0].removeprefix("/module/").rstrip("/")
-        label = re.sub(r"\s+", " ", link.inner_text()).strip() or route
-        routes.setdefault(label, route)
-    return routes
 
 
 def test_every_student_page_loads(student_page: Page, frontend_base_url: str) -> None:

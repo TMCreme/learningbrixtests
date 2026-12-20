@@ -34,6 +34,12 @@ SETTLE_MS = 3_000
 RECHECK_SETTLE_MS = 8_000
 
 
+# Collapsed sidebar groups (NavDropdown) render their links only once opened;
+# the chevron turns (rotate-180) when a group is open.
+COLLAPSED_GROUP = "nav button:has(svg.lucide-chevron-down:not(.rotate-180))"
+SIDEBAR_LINK = 'nav a[href^="/module/"]'
+
+
 def _path(url: str) -> str:
     return re.sub(r"^https?://[^/]+", "", url).split("?")[0]
 
@@ -119,3 +125,20 @@ class PageSweep:
             f"{len(problems)} of {len(routes)} {who} pages had problems "
             f"(each failed twice):\n  " + "\n  ".join(problems)
         )
+
+
+def sidebar_routes(page: Page, frontend_base_url: str) -> dict[str, str]:
+    """label → route for every link in the signed-in user's sidebar."""
+    goto_module(page, frontend_base_url, "home")
+    page.locator(SIDEBAR_LINK).first.wait_for(state="visible", timeout=30_000)
+    for _ in range(30):  # one group per pass; each click re-renders the nav
+        collapsed = page.locator(COLLAPSED_GROUP)
+        if not collapsed.count():
+            break
+        collapsed.first.click()
+    routes: dict[str, str] = {}
+    for link in page.locator(SIDEBAR_LINK).all():
+        route = link.get_attribute("href").split("?")[0].removeprefix("/module/").rstrip("/")
+        label = re.sub(r"\s+", " ", link.inner_text()).strip() or route
+        routes.setdefault(label, route)
+    return routes

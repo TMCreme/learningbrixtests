@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     # is an account made by hand. Empty → the Student tests are skipped.
     student_email: str = Field(default="")
     student_password: str = Field(default="")
+    teacher_email: str = Field(default="")
+    teacher_password: str = Field(default="")
 
     # Docker container running the backend. The backend refuses SuperAdmin
     # self-registration, so the seed runs the app's own code inside this

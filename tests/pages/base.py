@@ -134,6 +134,16 @@ class BasePage:
         labels = self.page.locator("label").filter(has_text=l_pattern)
         node = labels.first if labels.count() else self.page.get_by_text(l_pattern).first
         group = node.locator("xpath=..")
+        antd = group.locator(".ant-select")
+        if antd.count():
+            # antd: the role=option rows are a zero-width accessibility copy
+            # (see select_option_in_combobox); click the rendered row instead.
+            antd.first.click()
+            dropdown = self.page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)").last
+            dropdown.locator(".ant-select-item-option-content").filter(
+                has_text=o_pattern
+            ).first.click()
+            return
         group.get_by_role("combobox").first.click()
         self.page.get_by_role("option", name=o_pattern).first.click()
 
