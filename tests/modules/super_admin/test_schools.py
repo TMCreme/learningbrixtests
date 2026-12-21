@@ -56,9 +56,10 @@ def test_status_filter_matches_backend_status(
     """The status filter shows exactly the schools whose is_active matches.
 
     Compared against the backend's own is_active flag rather than hardcoded
-    names. Note: the frontend currently hardcodes this filter ("Active" keeps
-    every school, "Deactivated" keeps none — schools/page.tsx), so this only
-    fails once a deactivated school exists on the backend.
+    names. Until Dec 20, 2026 the frontend hardcoded this filter ("Active" kept
+    every school, "Deactivated" none); it now uses is_active. With no
+    deactivated school on the backend the "Deactivated" case only proves the
+    list empties.
     """
     schools = [s for s in backend_api.list_schools(token=superadmin.access_token) if s.get("name")]
     if not schools:

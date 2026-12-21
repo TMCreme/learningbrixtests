@@ -142,6 +142,11 @@ REASSIGN_DIALOG = re.compile(r"^\s*Re-assign to Student\s*$", re.I)
 REASSIGN_BUTTON = re.compile(r"^\s*Re-assign\s*$", re.I)
 REASSIGNED_TOAST = re.compile(r"Book successfully Re-assigned", re.I)
 
+# Approve Return dialog (AdminView.tsx "Return book").
+RETURN_DIALOG = re.compile(r"^\s*Return book\s*$", re.I)
+RETURN_APPROVE_BUTTON = re.compile(r"^\s*Approve\s*$", re.I)
+RETURN_APPROVED_TOAST = re.compile(r"Book Returned Request Successfully Approved", re.I)
+
 # ── "Book Request Details" dialog (read-only) ───────────────────────────────
 DETAILS_DIALOG = re.compile(r"^\s*Book Request Details\s*$", re.I)
 DETAILS_CLOSE_BUTTON = re.compile(r"^\s*Close Preview\s*$", re.I)
@@ -242,10 +247,19 @@ class RequestDeskPage(BasePage):
         return self.page.locator("table tbody tr")
 
     def row(self, book_title: str) -> Locator:
-        """The row for one request, matched on its book title cell."""
-        return self.rows().filter(
-            has_text=as_pattern(re.escape(book_title))
-        ).first
+        """The row for one request, matched on its book title cell.
+
+        A book can have several rows (a rejected request, then an approved one;
+        a renewal, then a return). The pending one is the one a decision acts
+        on, so it is preferred when there is one.
+        """
+        candidates = self.rows().filter(has_text=as_pattern(re.escape(book_title)))
+        try:
+            expect(candidates.first).to_be_visible(timeout=30_000)
+        except AssertionError:
+            return candidates.first
+        pending = candidates.filter(has_text=re.compile(r"\bpending\b", re.I))
+        return pending.first if pending.count() else candidates.first
 
     def expect_request(
         self,
@@ -347,9 +361,11 @@ class RequestDeskPage(BasePage):
 
         dialog = self.dialog_titled(APPROVE_DIALOG)
         dialog.get_by_role("combobox").first.click()
-        self.page.get_by_role(
-            "option", name=as_pattern(rf"^\s*{re.escape(copy_name)}\s*$")
-        ).first.click()
+        # antd: role=option is a zero-width accessibility copy; click the
+        # visible row in the open dropdown.
+        self.page.locator(
+            ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content"
+        ).filter(has_text=as_pattern(rf"^\s*{re.escape(copy_name)}\s*$")).first.click()
         self.commit_date(
             dialog.locator(".ant-picker input").first,
             expected_return_date,
@@ -395,6 +411,24 @@ class RequestDeskPage(BasePage):
         )
         dialog.get_by_role("button", name=as_pattern(REASSIGN_BUTTON)).first.click()
         self.expect_toast(REASSIGNED_TOAST, timeout_ms=25_000)
+        expect(dialog).to_be_hidden(timeout=20_000)
+        self.wait_for_table()
+
+    def approve_return(self, book_title: str, *, condition: str = "Good Condition",
+                       comment: str = "") -> None:
+        """Take a book back: "Approve Return", record its condition, confirm."""
+        self.open_row_menu(book_title)
+        self.page.get_by_role("menuitem", name=as_pattern(APPROVE_RETURN_ITEM)).first.click()
+
+        dialog = self.dialog_titled(RETURN_DIALOG)
+        dialog.locator(".ant-select").first.click()
+        self.page.locator(
+            ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content"
+        ).filter(has_text=as_pattern(rf"^\s*{re.escape(condition)}\s*$")).first.click()
+        if comment:
+            dialog.get_by_placeholder(re.compile(r"additional comments", re.I)).first.fill(comment)
+        dialog.get_by_role("button", name=as_pattern(RETURN_APPROVE_BUTTON)).first.click()
+        self.expect_toast(RETURN_APPROVED_TOAST, timeout_ms=25_000)
         expect(dialog).to_be_hidden(timeout=20_000)
         self.wait_for_table()
 

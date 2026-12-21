@@ -249,11 +249,20 @@ class SyllabiPage(BasePage):
     def open_row_menu(self, name: str) -> None:
         row = self.find_row(name)
         expect(row).to_be_visible(timeout=30_000)
-        # The Actions cell holds the only <button> in the row.
-        row.get_by_role("button").last.click()
-        expect(self.page.get_by_role("menuitem", name=VIEW_ITEM)).to_be_visible(
-            timeout=15_000
-        )
+        # The Actions cell holds the only <button> in the row. A refetch (the
+        # debounced search, StrictMode's double load) re-renders the table and
+        # closes a menu opened a moment earlier, so retry a few times.
+        item = self.page.get_by_role("menuitem", name=VIEW_ITEM)
+        for attempt in range(3):
+            row.get_by_role("button").last.click()
+            try:
+                expect(item).to_be_visible(timeout=5_000)
+                return
+            except AssertionError:
+                if attempt == 2:
+                    raise
+                self.page.keyboard.press("Escape")
+                self.page.wait_for_timeout(1_500)
 
     def close_row_menu(self) -> None:
         """Dismiss an open Radix dropdown.
@@ -337,13 +346,14 @@ class SyllabiPage(BasePage):
         self,
         *,
         name: str | None = None,
-        class_name: str | None = None,
-        subject_name: str | None = None,
-        academic_year: str | None = None,
-        academic_term: str | None = None,
+        class_name: str | re.Pattern | None = None,
+        subject_name: str | re.Pattern | None = None,
+        academic_year: str | re.Pattern | None = None,
+        academic_term: str | re.Pattern | None = None,
         description: str | None = None,
     ) -> None:
         """Fill any subset of the create form; unnamed fields are left alone.
+        Each select also takes a compiled pattern (e.g. "any option").
 
         Order matters twice over. Academic Term's trigger is ``disabled`` until a
         year is chosen and its options are fetched by that change, and the whole
@@ -359,13 +369,13 @@ class SyllabiPage(BasePage):
         if name is not None:
             self.fill_labeled(NAME_FIELD, name)
         if class_name is not None:
-            self.select_option_by_label(CLASS_LABEL, _exact(class_name))
+            self.select_option_by_label(CLASS_LABEL, _as(class_name, _exact))
         if subject_name is not None:
-            self.select_option_by_label(SUBJECT_LABEL, _exact(subject_name))
+            self.select_option_by_label(SUBJECT_LABEL, _as(subject_name, _exact))
         if academic_year is not None:
-            self.select_option_by_label(YEAR_LABEL, _starts_with(academic_year))
+            self.select_option_by_label(YEAR_LABEL, _as(academic_year, _starts_with))
         if academic_term is not None:
-            self.select_option_by_label(TERM_LABEL, _starts_with(academic_term))
+            self.select_option_by_label(TERM_LABEL, _as(academic_term, _starts_with))
         if description is not None:
             self.fill_labeled(DESCRIPTION_FIELD, description)
 
@@ -389,6 +399,39 @@ class SyllabiPage(BasePage):
             self.fill_labeled(DESCRIPTION_FIELD, description)
         if status is not None:
             self.page.get_by_role("button", name=STATUS_BUTTON[status]).first.click()
+
+    def select_first_topics(self, count: int) -> list[str]:
+        """Tick the first ``count`` topics offered for the chosen subject and
+        return their names."""
+        cards = self.page.locator(TOPIC_CARD).filter(has=self.page.locator(TOPIC_CHECKBOX))
+        expect(cards.first).to_be_visible(timeout=25_000)
+        names = []
+        for index in range(min(count, cards.count())):
+            card = cards.nth(index)
+            names.append(card.locator("p").first.inner_text().strip())
+            card.locator(TOPIC_CHECKBOX).first.click()
+        return names
+
+    def delete_syllabus(self, name: str) -> None:
+        """Row menu → "Delete" → "Delete" in the antd modal; the row goes."""
+        self.open_row_menu(name)
+        self.page.get_by_role("menuitem", name=DELETE_ITEM).first.click()
+        modal = self.page.locator(".ant-modal").filter(has_text="Delete Syllabus").last
+        expect(modal).to_be_visible(timeout=10_000)
+        with self.page.expect_response(
+            lambda r: r.request.method == "DELETE" and "/syllabi/" in r.url, timeout=60_000
+        ) as info:
+            modal.get_by_role("button", name=re.compile(r"^\s*Delete\s*$", re.I)).click()
+        response = info.value
+        assert response.ok, f"DELETE {response.url} answered {response.status}: {response.text()[:300]}"
+        self.expect_toast(re.compile(r"Syllabus deleted", re.I), timeout_ms=25_000)
+        self.search(name)
+        expect(self.find_row(name)).to_have_count(0, timeout=25_000)
+
+    def archive_syllabus(self, name: str) -> None:
+        self.open_row_menu(name)
+        self.page.get_by_role("menuitem", name=ARCHIVE_ITEM).first.click()
+        self.expect_toast(re.compile(r"Syllabus archived", re.I), timeout_ms=25_000)
 
     def select_topic(self, topic_name: str) -> None:
         """Tick a topic on either form.
@@ -459,3 +502,7 @@ def _exact(value: str) -> re.Pattern[str]:
 def _starts_with(value: str) -> re.Pattern[str]:
     """Match an option by its leading name, ignoring an " (Active)" suffix."""
     return as_pattern(rf"^\s*{re.escape(value)}\b")
+
+
+def _as(value: str | re.Pattern[str], make) -> re.Pattern[str]:
+    return value if isinstance(value, re.Pattern) else make(value)

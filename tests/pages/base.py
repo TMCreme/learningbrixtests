@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import ClassVar
 
 from playwright.sync_api import Error as PlaywrightError
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Locator, Page, expect
 
 
 def as_pattern(text: str | re.Pattern[str], flags: int = re.I) -> re.Pattern[str]:
@@ -50,7 +50,9 @@ class BasePage:
         return self.page.get_by_text(as_pattern(pattern))
 
     def expect_toast(self, pattern: str | re.Pattern, timeout_ms: int = 8_000) -> None:
-        expect(self.toast(pattern)).to_be_visible(timeout=timeout_ms)
+        # .last: two quick actions of the same kind (deleting two topics) leave
+        # both toasts on screen for a few seconds; the newest is the one to check.
+        expect(self.toast(pattern).last).to_be_visible(timeout=timeout_ms)
 
     def dialog(self):
         return self.page.get_by_role("dialog")
@@ -134,8 +136,47 @@ class BasePage:
         labels = self.page.locator("label").filter(has_text=l_pattern)
         node = labels.first if labels.count() else self.page.get_by_text(l_pattern).first
         group = node.locator("xpath=..")
+        antd = group.locator(".ant-select")
+        if antd.count():
+            # antd: the role=option rows are a zero-width accessibility copy
+            # (see select_option_in_combobox); click the rendered row instead.
+            antd.first.click()
+            dropdown = self.page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)").last
+            dropdown.locator(".ant-select-item-option-content").filter(
+                has_text=o_pattern
+            ).first.click()
+            return
         group.get_by_role("combobox").first.click()
         self.page.get_by_role("option", name=o_pattern).first.click()
+
+    def labeled_option_texts(self, label: str | re.Pattern) -> list[str]:
+        """The option texts of the select next to ``label`` (antd or Radix),
+        leaving the select unchanged."""
+        group = self._label_group(label)
+        antd = group.locator(".ant-select")
+        if antd.count():
+            antd.first.click()
+            options = self.page.locator(
+                ".ant-select-dropdown:not(.ant-select-dropdown-hidden)"
+            ).last.locator(".ant-select-item-option-content")
+        else:
+            group.get_by_role("combobox").first.click()
+            options = self.page.get_by_role("option")
+        texts: list[str] = []
+        try:
+            options.first.wait_for(state="visible", timeout=8_000)
+            texts = [o.inner_text().strip() for o in options.all()]
+        except PlaywrightError:
+            pass  # an empty select ("No data")
+        finally:
+            self.page.keyboard.press("Escape")
+        return texts
+
+    def _label_group(self, label: str | re.Pattern) -> Locator:
+        l_pattern = label if isinstance(label, re.Pattern) else re.compile(label, re.I)
+        labels = self.page.locator("label").filter(has_text=l_pattern)
+        node = labels.first if labels.count() else self.page.get_by_text(l_pattern).first
+        return node.locator("xpath=..")
 
     def select_option_in_combobox(self, trigger_text: str | re.Pattern,
                                   option_text: str | re.Pattern) -> None:

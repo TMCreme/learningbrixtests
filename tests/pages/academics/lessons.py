@@ -283,6 +283,19 @@ class LessonsPage(BasePage):
         card = self.page.locator("div.rounded-xl").filter(has=heading).last
         expect(card).to_contain_text(content, timeout=20_000)
 
+    def delete_lesson(self, title: str) -> None:
+        """Row menu → "Delete lesson" → confirm in the antd dialog; the row goes."""
+        self.open_row_menu(title)
+        self.page.get_by_role("menuitem", name=DELETE_ITEM).first.click()
+        dialog = self.page.locator(".ant-modal-confirm").filter(
+            has_text=re.compile(r"delete this lesson", re.I)
+        )
+        expect(dialog).to_be_visible(timeout=10_000)
+        dialog.get_by_role("button", name=re.compile(r"^\s*Yes, Delete\s*$", re.I)).click()
+        self.expect_toast(re.compile(r"Lesson deleted successfully", re.I), timeout_ms=25_000)
+        self.search(title)
+        expect(self.find_row(title)).to_have_count(0, timeout=25_000)
+
     # ─────────────────────────── the forms ─────────────────────────
 
     def open_create_form(self) -> None:
@@ -292,7 +305,11 @@ class LessonsPage(BasePage):
         read-only role fails here as a missing control rather than as a rejected
         POST.
         """
-        self.page.get_by_role("button", name=ADD_BUTTON).first.click()
+        # Rendered as a link (ResponsiveActions href) since the header rework;
+        # older builds used a button.
+        self.page.get_by_role("link", name=ADD_BUTTON).or_(
+            self.page.get_by_role("button", name=ADD_BUTTON)
+        ).first.click()
         self.page.wait_for_url(ADD_URL, timeout=25_000)
         expect(self.page.get_by_role("heading", name=ADD_HEADING)).to_be_visible(
             timeout=25_000
@@ -316,8 +333,8 @@ class LessonsPage(BasePage):
         self,
         *,
         title: str | None = None,
-        class_name: str | None = None,
-        subject_name: str | None = None,
+        class_name: str | re.Pattern | None = None,
+        subject_name: str | re.Pattern | None = None,
         syllabus_name: str | re.Pattern | None = None,
         topic_name: str | re.Pattern | None = None,
         scheduled_date: str | None = None,
@@ -339,9 +356,9 @@ class LessonsPage(BasePage):
         if title is not None:
             self.fill_labeled(TITLE_FIELD, title)
         if class_name is not None:
-            self.select_option_by_label(CLASS_LABEL, _exact(class_name))
+            self.select_option_by_label(CLASS_LABEL, _pattern(class_name))
         if subject_name is not None:
-            self.select_option_by_label(SUBJECT_LABEL, _exact(subject_name))
+            self.select_option_by_label(SUBJECT_LABEL, _pattern(subject_name))
         if syllabus_name is not None:
             # SYLLABUS_LABEL resolves to the <label>, not to the Lesson Type
             # trigger that also reads "Syllabus": the Syllabus field is earlier in
@@ -433,3 +450,7 @@ class LessonsPage(BasePage):
 
 def _exact(value: str) -> re.Pattern[str]:
     return re.compile(rf"^\s*{re.escape(value)}\s*$", re.I)
+
+
+def _pattern(value: str | re.Pattern[str]) -> re.Pattern[str]:
+    return value if isinstance(value, re.Pattern) else _exact(value)

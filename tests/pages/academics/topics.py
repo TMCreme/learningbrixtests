@@ -220,6 +220,17 @@ class TopicsPage(BasePage):
         self.page.get_by_placeholder(SEARCH_PLACEHOLDER).first.fill(query)
         self.wait_for_rows()
 
+    def filter_by_subject(self, subject_name: str) -> None:
+        """Narrow the register to one subject with the "All Subjects" antd filter.
+
+        Used instead of ``search`` where the search cannot be trusted: on the
+        Lincoln backend ``GET /topics/`` ignores its ``search`` parameter
+        (Dec 20, 2026), so the search box never narrows anything.
+        """
+        self.select_option_in_combobox(SUBJECT_FILTER_ALL, _exact(subject_name))
+        self.page.wait_for_timeout(1_500)  # the refetch it fires
+        self.wait_for_rows()
+
     def find_row(self, name: str) -> Locator:
         """The register row for ``name``, matched on the row's whole text.
 
@@ -318,7 +329,10 @@ class TopicsPage(BasePage):
         read-only role fails here as a missing control rather than as a refused
         POST.
         """
-        self.page.get_by_role("button", name=ADD_TOPIC_BUTTON).first.click()
+        # A link (ResponsiveActions href) since the header rework; a button before.
+        self.page.get_by_role("link", name=ADD_TOPIC_BUTTON).or_(
+            self.page.get_by_role("button", name=ADD_TOPIC_BUTTON)
+        ).first.click()
         self.page.wait_for_url(ADD_URL, timeout=25_000)
         expect(self.page.get_by_role("heading", name=ADD_HEADING)).to_be_visible(
             timeout=25_000
@@ -327,7 +341,7 @@ class TopicsPage(BasePage):
             timeout=25_000
         )
 
-    def choose_subject(self, subject_name: str) -> None:
+    def choose_subject(self, subject_name: str | re.Pattern) -> str:
         """Pick the batch's Target Subject.
 
         One selection covers the whole batch: ``POST /topics/bulk`` takes a
@@ -350,10 +364,12 @@ class TopicsPage(BasePage):
         ).first.locator("xpath=..")
         group.locator(".ant-select").first.click()
 
+        wanted = subject_name if isinstance(subject_name, re.Pattern) else _exact(subject_name)
         option = self.page.locator(".ant-select-dropdown:visible").last.locator(
             ".ant-select-item-option"
-        ).filter(has_text=_exact(subject_name)).first
+        ).filter(has_text=wanted).first
         expect(option).to_be_visible(timeout=20_000)
+        subject_name = option.inner_text().strip()
         option.click()
         # The trigger carries the chosen subject once the dropdown has closed;
         # staging a topic before that would post the batch against subject_id 0
@@ -362,6 +378,7 @@ class TopicsPage(BasePage):
         # ``.ant-select-selection-item``: with ``showSearch`` antd swaps which
         # node holds the label while the control has focus.
         expect(group).to_contain_text(subject_name, timeout=15_000)
+        return subject_name
 
     def stage_topic(
         self,
@@ -409,6 +426,47 @@ class TopicsPage(BasePage):
         """Post the whole batch and follow the redirect back to the register."""
         self._submit(CREATE_SUBMIT, CREATE_TOAST)
 
+    def archive_topic(self, name: str) -> None:
+        """Row menu → "Archive topic" → "Yes, Archive"; the row reads ARCHIVED."""
+        self._confirm_row_action(name, ARCHIVE_ITEM, "Archive Topic", "Yes, Archive",
+                                 re.compile(r"Topic archived successfully", re.I))
+
+    def delete_topic(self, name: str) -> None:
+        """Row menu → "Delete topic" → "Yes, Delete"; the row goes."""
+        try:
+            self._confirm_row_action(name, DELETE_ITEM, "Delete Topic", "Yes, Delete",
+                                     re.compile(r"Topic deleted successfully", re.I))
+        except AssertionError as exc:
+            if "answered" in str(exc):  # the DELETE itself failed
+                raise
+            raise AssertionError(
+                "The topic was deleted on the backend (DELETE answered 2xx), but the app "
+                "showed no success toast and left the Delete Topic dialog open. Known "
+                "frontend bug (Dec 20, 2026): confirmDeleteTopic in subjects/page.tsx only "
+                "closes the dialog `if (response)`, and the backend answers 204 with an "
+                "empty body."
+            ) from exc
+        self.expect_absent(name)
+
+    def _confirm_row_action(self, name: str, item: re.Pattern, title: str,
+                            ok: str, toast: re.Pattern) -> None:
+        self.open_row_menu(name)
+        self.page.get_by_role("menuitem", name=item).first.click()
+        modal = self.page.locator(".ant-modal").filter(has_text=title).last
+        expect(modal).to_be_visible(timeout=10_000)
+        button = modal.get_by_role("button", name=re.compile(rf"^\s*{re.escape(ok)}\s*$", re.I))
+        with self.page.expect_response(
+            lambda r: "/topics/" in r.url and r.request.method in ("DELETE", "PUT", "PATCH", "POST"),
+            timeout=30_000,
+        ) as info:
+            button.click()
+        response = info.value
+        assert response.ok, (
+            f"{title}: {response.request.method} {response.url} answered "
+            f"{response.status} {response.text()[:200]}"
+        )
+        self.expect_toast(toast, timeout_ms=25_000)
+
     # ───────────────────────── the edit form ───────────────────────
 
     def open_edit_form(self, name: str) -> None:
@@ -447,22 +505,37 @@ class TopicsPage(BasePage):
         duration_minutes: int | None = None,
         subject_name: str | None = None,
     ) -> None:
-        """Fill any subset of the edit form; unnamed fields are left alone."""
+        """Fill any subset of the edit form; unnamed fields are left alone.
+
+        Filled, then checked a beat later and refilled if anything reverted: in
+        dev (React StrictMode) the page loads the topic twice, and on the slow
+        Heroku backend the second load can land mid-typing and reset the form to
+        the stored values (seen Dec 20, 2026: the new name reverted while the
+        description typed after it stuck).
+        """
         if subject_name is not None:
             # Same antd Select as the composer's — see choose_subject.
             self.choose_subject(subject_name)
-        if name is not None:
-            self.fill_labeled(NAME_FIELD, name)
-        if description is not None:
-            self.fill_labeled(DESCRIPTION_FIELD, description)
-        if learning_outcomes is not None:
-            self.fill_labeled(OUTCOMES_FIELD, learning_outcomes)
-        if objectives is not None:
-            self.fill_labeled(OBJECTIVES_FIELD, objectives)
-        if resources is not None:
-            self.fill_labeled(RESOURCES_FIELD, resources)
-        if duration_minutes is not None:
-            self.fill_labeled(DURATION_FIELD, str(duration_minutes))
+        values = {
+            NAME_FIELD: name,
+            DESCRIPTION_FIELD: description,
+            OUTCOMES_FIELD: learning_outcomes,
+            OBJECTIVES_FIELD: objectives,
+            RESOURCES_FIELD: resources,
+            DURATION_FIELD: None if duration_minutes is None else str(duration_minutes),
+        }
+        wanted = {field: value for field, value in values.items() if value is not None}
+        for _ in range(3):
+            for field, value in wanted.items():
+                self.fill_labeled(field, value)
+            self.page.wait_for_timeout(1_500)
+            if all(self._field(field).input_value() == value for field, value in wanted.items()):
+                return
+        raise AssertionError("The topic edit form kept resetting what was typed into it.")
+
+    def _field(self, field: re.Pattern[str]) -> Locator:
+        by_label = self.page.get_by_label(field).first
+        return by_label if by_label.count() else self.page.get_by_placeholder(field).first
 
     def submit_update(self) -> None:
         """Save the topic and follow the redirect back to the register."""
