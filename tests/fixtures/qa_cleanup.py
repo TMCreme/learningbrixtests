@@ -53,7 +53,8 @@ def delete_leftovers(
             return deleted
         for item in _items(response.json()):
             name = next((str(item[k]) for k in name_keys if item.get(k)), "")
-            if not name.startswith(QA_PREFIX) or "id" not in item:
+            # Case-insensitive: some endpoints re-case what they store ("Qa test …").
+            if not name.lower().startswith(QA_PREFIX.lower()) or "id" not in item:
                 continue
             result = api.delete(delete_path.format(id=item["id"]), token=token)
             if result.status_code < 300:

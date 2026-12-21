@@ -421,9 +421,9 @@ class ManageBooksPage(BasePage):
         self._labeled_group(dialog, PHYSICAL_CONDITION_LABEL).get_by_role(
             "combobox"
         ).first.click()
-        self.page.get_by_role(
-            "option", name=as_pattern(rf"^\s*{re.escape(condition)}\s*$")
-        ).first.click()
+        self.page.locator(
+            ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content"
+        ).filter(has_text=as_pattern(rf"^\s*{re.escape(condition)}\s*$")).first.click()
 
         dialog.get_by_role("button", name=as_pattern(SUBMIT_COPIES)).first.click()
         self.expect_toast(COPIES_ADDED_TOAST, timeout_ms=25_000)
@@ -481,9 +481,11 @@ class ManageBooksPage(BasePage):
         self._labeled_group(dialog, CATEGORY_LABEL).get_by_role(
             "combobox"
         ).first.click()
-        option = self.page.get_by_role(
-            "option", name=as_pattern(rf"^\s*{re.escape(category)}\s*$")
-        ).first
+        # antd: the role=option nodes are a zero-width accessibility copy; the
+        # visible rows are .ant-select-item-option-content in the open dropdown.
+        option = self.page.locator(
+            ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content"
+        ).filter(has_text=as_pattern(rf"^\s*{re.escape(category)}\s*$")).first
         expect(option).to_be_visible(timeout=30_000)
         option.click()
 
@@ -571,4 +573,6 @@ class ManageBooksPage(BasePage):
         row.locator("td").nth(ACTIONS_COLUMN).get_by_role("button").first.click()
         menu = self.page.locator(".ant-dropdown:visible").last
         expect(menu).to_be_visible(timeout=15_000)
-        menu.get_by_role("button", name=as_pattern(action)).first.click()
+        # The items are antd menu entries (role=menuitem), not buttons; match
+        # the visible label so either markup works.
+        menu.get_by_text(as_pattern(action)).first.click()

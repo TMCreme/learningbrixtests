@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     student_password: str = Field(default="")
     teacher_email: str = Field(default="")
     teacher_password: str = Field(default="")
+    librarian_email: str = Field(default="")
+    librarian_password: str = Field(default="")
 
     # Docker container running the backend. The backend refuses SuperAdmin
     # self-registration, so the seed runs the app's own code inside this
