@@ -74,24 +74,8 @@ def _safe_delete(api: BackendAPI, token: str, path: str) -> None:
         pass
 
 
-@pytest.fixture
-def librarian_token(backend_api: BackendAPI, librarian: Credentials) -> str:
-    return backend_api.login(librarian.email, librarian.password)["access_token"]
-
-
-@pytest.fixture
-def student_session(backend_api: BackendAPI, settings) -> tuple[str, int]:
-    if not settings.student_email:
-        pytest.skip("STUDENT_EMAIL is not set")
-    login = backend_api.login(settings.student_email, settings.student_password)
-    return login["access_token"], int(login["id"])
-
-
-@pytest.fixture
-def qa_book(backend_api: BackendAPI, librarian_token: str,
-            student_session: tuple[str, int]) -> Iterator[dict]:
-    student_id = student_session[1]
-    _purge_qa_loans(backend_api, librarian_token, student_id)
+def _make_qa_book(backend_api: BackendAPI, librarian_token: str) -> dict:
+    """A QA book with one copy; _purge_qa_loans deletes it."""
     categories = _items(backend_api.get("/book/categories/", token=librarian_token).json())
     category_id = next(c["id"] for c in categories if str(c.get("name")).strip() == CATEGORY)
     tag = uuid.uuid4().hex[:6]
@@ -112,7 +96,28 @@ def qa_book(backend_api: BackendAPI, librarian_token: str,
                              json={"num_copies": 1, "physical_location": "QA Shelf",
                                    "physical_condition": "new"})
     assert added.status_code < 400, added.text[:300]
-    yield backend_api.get(f"/books/{book['id']}", token=librarian_token).json()
+    return backend_api.get(f"/books/{book['id']}", token=librarian_token).json()
+
+
+@pytest.fixture
+def librarian_token(backend_api: BackendAPI, librarian: Credentials) -> str:
+    return backend_api.login(librarian.email, librarian.password)["access_token"]
+
+
+@pytest.fixture
+def student_session(backend_api: BackendAPI, settings) -> tuple[str, int]:
+    if not settings.student_email:
+        pytest.skip("STUDENT_EMAIL is not set")
+    login = backend_api.login(settings.student_email, settings.student_password)
+    return login["access_token"], int(login["id"])
+
+
+@pytest.fixture
+def qa_book(backend_api: BackendAPI, librarian_token: str,
+            student_session: tuple[str, int]) -> Iterator[dict]:
+    student_id = student_session[1]
+    _purge_qa_loans(backend_api, librarian_token, student_id)
+    yield _make_qa_book(backend_api, librarian_token)
     _purge_qa_loans(backend_api, librarian_token, student_id)
 
 
@@ -125,13 +130,14 @@ def _ask_to_borrow(api: BackendAPI, student: tuple[str, int], book: dict) -> int
 
 
 def _ask(api: BackendAPI, student: tuple[str, int], book: dict, *, request_id: int,
-         copy_id: int, kind: str) -> None:
+         copy_id: int, kind: str) -> int:
     token, user_id = student
     response = api.post("/return-renewal-requests/create/", token=token, json={
         "request_type": kind, "comment": f"QA {kind} request", "book_request_id": request_id,
         "book_copy_id": copy_id, "book_id": book["id"], "user_id": user_id,
     })
     assert response.status_code < 400, response.text[:300]
+    return int(response.json()["id"])
 
 
 def _request(api: BackendAPI, student: tuple[str, int], request_id: int) -> dict:
@@ -181,3 +187,99 @@ def test_librarian_rejects_approves_renews_and_takes_back_a_loan(
     assert int(book.get("available_copies_count") or 0) == 1, (
         f"After the return the copy should be back on the shelf: {book.get('available_copies_count')}"
     )
+
+
+def _desk_delete(desk: RequestDeskPage, page: Page, title: str) -> None:
+    """Row menu → Delete → "Yes, Delete" on the confirm, then the success toast."""
+    import re
+
+    from playwright.sync_api import expect
+
+    desk.open_row_menu(title)
+    page.get_by_role("menuitem", name=re.compile(r"^\s*Delete\s*$")).first.click()
+    page.locator(".ant-modal-confirm").get_by_role("button", name=re.compile(r"Yes, Delete")).click()
+    desk.expect_toast(re.compile(r"Deleted successfully", re.I), timeout_ms=30_000)
+
+
+@pytest.fixture
+def second_qa_book(backend_api: BackendAPI, librarian_token: str, qa_book: dict) -> dict:
+    """Made after qa_book's opening purge; qa_book's closing purge deletes it too."""
+    return _make_qa_book(backend_api, librarian_token)
+
+
+def test_librarian_deletes_requests_from_the_desk(
+    librarian_page: Page, frontend_base_url: str, backend_api: BackendAPI, librarian_token: str,
+    student_session: tuple[str, int], qa_book: dict, second_qa_book: dict,
+) -> None:
+    """The desk's Delete, on both tabs. It used to call /book-requests/{id}/ and
+    /return-renewal-requests/{id}/, which redirect to a 405; the routes are
+    .../{id}/delete/ (fixed Dec 21, 2026).
+
+    Each delete is the last thing done to its book: after either delete the
+    backend still treats the request as pending and refuses the next one for
+    that book (see the xfails below). The lent copy is cleaned up with its book."""
+    token, user_id = student_session
+    desk = RequestDeskPage(librarian_page, frontend_base_url)
+
+    # 1. Book Requests tab: a pending request on the first book
+    pending = _ask_to_borrow(backend_api, student_session, qa_book)
+    desk.open().wait_for_table()
+    desk.open_tab(TAB_BOOK_REQUESTS)
+    _desk_delete(desk, librarian_page, qa_book["title"])
+    desk.expect_request_absent(qa_book["title"])
+    gone = backend_api.get(f"/book-requests/{pending}", token=librarian_token)
+    assert gone.status_code == 404, f"the deleted book request is still stored: {gone.status_code} {gone.text[:200]}"
+
+    # 2. Returns / Renewals tab: lend the second book, then delete its pending renewal
+    title = second_qa_book["title"]
+    copy = second_qa_book["available_copies_list"][0]
+    lent = _ask_to_borrow(backend_api, student_session, second_qa_book)
+    desk.open().wait_for_table()
+    desk.open_tab(TAB_BOOK_REQUESTS)
+    desk.approve_request(title, copy_name=copy["name"],
+                         expected_return_date=(date.today() + timedelta(days=14)).isoformat())
+    _ask(backend_api, student_session, second_qa_book, request_id=lent, copy_id=copy["id"], kind="renewal")
+    desk.open().wait_for_table()
+    desk.open_tab(TAB_RETURNS_RENEWALS)
+    _desk_delete(desk, librarian_page, title)
+    desk.expect_request_absent(title)
+    renewals = _items(backend_api.get(f"/return-renewal-requests/user/{user_id}", token=token, timeout=90).json())
+    assert not [r for r in renewals if (r.get("book") or {}).get("title") == title], (
+        "the deleted renewal request is still stored")
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="Backend (Dec 22, 2026): after a pending book request is deleted (204, then GET gives 404), "
+    "POST /book-requests/create/ for the same book still answers 400 'The request for this book is pending'.",
+)
+def test_student_can_ask_again_after_a_request_is_deleted(
+    backend_api: BackendAPI, librarian_token: str, student_session: tuple[str, int], qa_book: dict,
+) -> None:
+    first = _ask_to_borrow(backend_api, student_session, qa_book)
+    deleted = backend_api.delete(f"/book-requests/{first}/delete/", token=librarian_token)
+    assert deleted.status_code == 204, deleted.text
+    _ask_to_borrow(backend_api, student_session, qa_book)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="Backend (Dec 22, 2026): after a pending renewal is deleted (204, gone from the student's list), "
+    "a return request for the same loan answers 400 'A return renewal request is already pending.'",
+)
+def test_student_can_return_after_a_renewal_is_deleted(
+    backend_api: BackendAPI, librarian: Credentials, student_session: tuple[str, int], qa_book: dict,
+) -> None:
+    login = backend_api.login(librarian.email, librarian.password)
+    librarian_token, librarian_id = login["access_token"], int(login["id"])
+    copy = qa_book["available_copies_list"][0]
+    lent = _ask_to_borrow(backend_api, student_session, qa_book)
+    approved = backend_api.put(f"/book-requests/{lent}/approve/", token=librarian_token, json={
+        "book_copy_id": copy["id"], "managed_by": librarian_id,
+        "checkout_date": f"{date.today().isoformat()}T09:00:00",
+        "expected_return_date": f"{(date.today() + timedelta(days=14)).isoformat()}T09:00:00"})
+    assert approved.status_code < 300, approved.text[:300]
+    renewal = _ask(backend_api, student_session, qa_book, request_id=lent, copy_id=copy["id"], kind="renewal")
+    deleted = backend_api.delete(f"/return-renewal-requests/{renewal}/delete/", token=librarian_token)
+    assert deleted.status_code == 204, deleted.text
+    _ask(backend_api, student_session, qa_book, request_id=lent, copy_id=copy["id"], kind="return")
