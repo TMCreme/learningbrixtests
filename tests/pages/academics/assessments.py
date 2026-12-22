@@ -206,7 +206,19 @@ class AssessmentsPage(BasePage):
         """Open a row's "..." action menu (Edit / Delete)."""
         row = self.find_row(name)
         expect(row).to_be_visible(timeout=20_000)
-        row.get_by_role("button").last.click()
+        # A refetch (the debounced search) re-renders the table and closes a
+        # menu opened a moment earlier, so retry until the menu stays open.
+        item = self.page.get_by_role("menuitem").first
+        for attempt in range(3):
+            self.page.wait_for_timeout(1_000)
+            row.get_by_role("button").last.click()
+            try:
+                expect(item).to_be_visible(timeout=4_000)
+                return
+            except AssertionError:
+                if attempt == 2:
+                    raise
+                self.page.keyboard.press("Escape")
 
     def find_row(self, name: str) -> Locator:
         """Row in the assessments table.
