@@ -82,11 +82,6 @@ def test_teacher_creates_edits_archives_and_deletes_topics(
     topics.delete_topic(second)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Backend bug (Dec 20, 2026): POST /topics/bulk drops learning_outcomes, objectives, "
-    "resources and duration_minutes, and gives every topic in a batch the same "
-    "order_index. Remove this marker once fixed."
-))
 def test_bulk_create_keeps_every_field(
     backend_api: BackendAPI, teacher: Credentials, topic_cleanup: None
 ) -> None:
