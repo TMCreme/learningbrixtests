@@ -215,9 +215,9 @@ def test_librarian_deletes_requests_from_the_desk(
     /return-renewal-requests/{id}/, which redirect to a 405; the routes are
     .../{id}/delete/ (fixed Dec 21, 2026).
 
-    Each delete is the last thing done to its book: after either delete the
-    backend still treats the request as pending and refuses the next one for
-    that book (see the xfails below). The lent copy is cleaned up with its book."""
+    Two books keep the tabs independent: the renewal needs a lent copy, which
+    is cleaned up with its book. Asking again after a delete is checked by the
+    two tests below (backend issue fixed Dec 23, 2026)."""
     token, user_id = student_session
     desk = RequestDeskPage(librarian_page, frontend_base_url)
 
@@ -248,11 +248,6 @@ def test_librarian_deletes_requests_from_the_desk(
         "the deleted renewal request is still stored")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Backend (Dec 22, 2026): after a pending book request is deleted (204, then GET gives 404), "
-    "POST /book-requests/create/ for the same book still answers 400 'The request for this book is pending'.",
-)
 def test_student_can_ask_again_after_a_request_is_deleted(
     backend_api: BackendAPI, librarian_token: str, student_session: tuple[str, int], qa_book: dict,
 ) -> None:
@@ -262,11 +257,6 @@ def test_student_can_ask_again_after_a_request_is_deleted(
     _ask_to_borrow(backend_api, student_session, qa_book)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Backend (Dec 22, 2026): after a pending renewal is deleted (204, gone from the student's list), "
-    "a return request for the same loan answers 400 'A return renewal request is already pending.'",
-)
 def test_student_can_return_after_a_renewal_is_deleted(
     backend_api: BackendAPI, librarian: Credentials, student_session: tuple[str, int], qa_book: dict,
 ) -> None:
